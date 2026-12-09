@@ -14,6 +14,8 @@ import {
   Trash2,
   Rss,
   Check,
+  Database,
+  CalendarCheck2,
 } from "lucide-react";
 
 type CampusEvent = {
@@ -36,52 +38,16 @@ type ClassSlot = {
   endTime: string;
 };
 
-const INITIAL_EVENTS: CampusEvent[] = [
-  {
-    id: "1",
-    title: "Intro to Rust & Systems",
-    club: "BYLD",
-    category: "Tech",
-    date: "2026-12-11",
-    startTime: "17:00",
-    endTime: "19:00",
-    venue: "C-102 Lecture Hall",
-  },
-  {
-    id: "2",
-    title: "Figma Prototyping Sprint",
-    club: "DesignHub",
-    category: "Design",
-    date: "2026-12-11",
-    startTime: "18:00",
-    endTime: "20:00",
-    venue: "Design Lab",
-  },
-  {
-    id: "3",
-    title: "Competitive Coding Ladder",
-    club: "FooBar",
-    category: "Tech",
-    date: "2026-12-12",
-    startTime: "15:00",
-    endTime: "17:00",
-    venue: "C-201",
-  },
-  {
-    id: "4",
-    title: "Startup Pitch Night",
-    club: "E-Cell",
-    category: "Business",
-    date: "2026-12-14",
-    startTime: "16:30",
-    endTime: "18:30",
-    venue: "Seminar Block Auditorium",
-  },
-];
-
 const INITIAL_CLASSES: ClassSlot[] = [
   { id: "c1", name: "DSA Lab", day: "Fri", startTime: "16:30", endTime: "18:00" },
   { id: "c2", name: "Linear Algebra", day: "Mon", startTime: "16:00", endTime: "17:30" },
+];
+
+const EVENING_WINDOWS = [
+  { label: "Early Evening", startTime: "16:00", endTime: "17:30" },
+  { label: "Prime Slot 1", startTime: "17:30", endTime: "19:00" },
+  { label: "Prime Slot 2", startTime: "19:00", endTime: "20:30" },
+  { label: "Late Night Hack", startTime: "20:30", endTime: "22:00" },
 ];
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -110,13 +76,16 @@ function getDayName(dateStr: string) {
 }
 
 export default function Home() {
-  const [events, setEvents] = useState<CampusEvent[]>(INITIAL_EVENTS);
+  const [events, setEvents] = useState<CampusEvent[]>([]);
+  const [storageMode, setStorageMode] = useState<"supabase" | "memory" | "loading">("loading");
   const [classes, setClasses] = useState<ClassSlot[]>(INITIAL_CLASSES);
   const [filter, setFilter] = useState("All");
   const [whatsappText, setWhatsappText] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [showTimetable, setShowTimetable] = useState(false);
+  const [showSlotFinder, setShowSlotFinder] = useState(false);
+  const [plannerDate, setPlannerDate] = useState("2026-12-11");
   const [copiedFeed, setCopiedFeed] = useState(false);
   const [newClass, setNewClass] = useState({
     name: "",
@@ -124,6 +93,17 @@ export default function Home() {
     startTime: "10:00",
     endTime: "11:00",
   });
+
+  // Load shared events from backend database on mount
+  useEffect(() => {
+    fetch("/api/events")
+      .then((r) => r.json())
+      .then((data) => {
+        if (Array.isArray(data.events)) setEvents(data.events);
+        if (data.storage) setStorageMode(data.storage);
+      })
+      .catch(() => setStorageMode("memory"));
+  }, []);
 
   // Handle incoming WhatsApp / Web Share Target text
   useEffect(() => {
@@ -145,7 +125,7 @@ export default function Home() {
     try {
       await navigator.clipboard.writeText(feedUrl);
       setCopiedFeed(true);
-      setTimeout(() => setCopiedFeed(false), 3000);
+      setTimeout(() => setCopiedFeed(false), 3500);
     } catch {
       window.open(feedUrl, "_blank");
     }
@@ -160,10 +140,11 @@ export default function Home() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: whatsappText, imageBase64, mimeType }),
       });
-      const parsed = await res.json();
-      if (!res.ok) throw new Error(parsed.error || "Failed to parse");
-      if (parsed.title) {
-        setEvents((prev) => [{ ...parsed, id: Date.now().toString() }, ...prev]);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to parse");
+      if (data.event) {
+        setEvents((prev) => [data.event, ...prev]);
+        if (data.storage) setStorageMode(data.storage);
         setWhatsappText("");
       }
     } catch (err: any) {
@@ -194,10 +175,23 @@ export default function Home() {
     <main className="min-h-screen bg-slate-950 text-slate-100 p-4 md:p-8 max-w-3xl mx-auto">
       <header className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">CampusPulse</h1>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl font-bold tracking-tight">CampusPulse</h1>
+            <span
+              className={`text-[11px] px-2 py-0.5 rounded-full border inline-flex items-center gap-1 ${
+                storageMode === "supabase"
+                  ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
+                  : "bg-slate-800 border-slate-700 text-slate-300"
+              }`}
+            >
+              <Database className="w-3 h-3" />
+              {storageMode === "supabase" ? "Live DB" : "Shared Feed"}
+            </span>
+          </div>
           <p className="text-slate-400 text-sm">All club events, zero clashes.</p>
         </div>
-        <div className="flex items-center gap-2">
+
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={handleCopyAutoSync}
             className="bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/30 text-indigo-300 px-3 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-1.5"
@@ -205,6 +199,13 @@ export default function Home() {
           >
             {copiedFeed ? <Check className="w-4 h-4 text-emerald-400" /> : <Rss className="w-4 h-4" />}
             {copiedFeed ? "Copied .ics URL!" : "Auto-Sync Cal"}
+          </button>
+          <button
+            onClick={() => setShowSlotFinder((v) => !v)}
+            className="bg-slate-800 hover:bg-slate-700 px-3 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-1.5"
+          >
+            <CalendarCheck2 className="w-4 h-4 text-emerald-400" />
+            Free Slots
           </button>
           <button
             onClick={() => setShowTimetable((v) => !v)}
@@ -224,6 +225,62 @@ export default function Home() {
         </div>
       )}
 
+      {/* Organizer Clash-Free Slot Finder */}
+      {showSlotFinder && (
+        <section className="bg-slate-900 border border-slate-800 rounded-xl p-4 mb-6 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-emerald-400">
+                Club Organizer — Clash-Free Slot Finder
+              </h2>
+              <p className="text-xs text-slate-400">
+                Check open evening windows before booking a room or releasing a poster.
+              </p>
+            </div>
+            <input
+              type="date"
+              value={plannerDate}
+              onChange={(e) => setPlannerDate(e.target.value)}
+              className="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+            {EVENING_WINDOWS.map((win) => {
+              const conflicts = events.filter(
+                (ev) =>
+                  ev.date === plannerDate &&
+                  timesOverlap(win.startTime, win.endTime, ev.startTime, ev.endTime)
+              );
+              const isFree = conflicts.length === 0;
+              return (
+                <div
+                  key={win.label}
+                  className={`rounded-lg border p-3 text-xs ${
+                    isFree
+                      ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-200"
+                      : "bg-amber-500/10 border-amber-500/30 text-amber-200"
+                  }`}
+                >
+                  <div className="flex items-center justify-between font-semibold">
+                    <span>
+                      {win.startTime}–{win.endTime}
+                    </span>
+                    <span>{isFree ? "CLEAR" : `${conflicts.length} CLASH`}</span>
+                  </div>
+                  <p className="text-[11px] opacity-80 mt-1">
+                    {isFree
+                      ? `${win.label} — No club events scheduled`
+                      : `Busy: ${conflicts.map((c) => `${c.club} (${c.title})`).join(", ")}`}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Student Weekly Timetable */}
       {showTimetable && (
         <section className="bg-slate-900 border border-slate-800 rounded-xl p-4 mb-6 space-y-3">
           <h2 className="text-sm font-semibold text-indigo-400">
@@ -306,7 +363,7 @@ export default function Home() {
             disabled={loading || !whatsappText.trim()}
             className="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 px-4 py-2 rounded-lg text-sm font-medium"
           >
-            {loading ? "Parsing with AI..." : "Extract Event"}
+            {loading ? "Parsing & Publishing..." : "Extract & Publish Event"}
           </button>
           <label className="cursor-pointer bg-slate-800 hover:bg-slate-700 px-4 py-2 rounded-lg text-sm font-medium inline-flex items-center gap-2">
             <Upload className="w-4 h-4" /> Upload Poster
