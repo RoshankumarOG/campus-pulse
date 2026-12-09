@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { GoogleGenAI, Type } from "@google/genai";
+import { createCampusEvent } from "../../../lib/events-store";
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
@@ -53,7 +54,19 @@ Return strict JSON with:
       },
     });
 
-    return NextResponse.json(JSON.parse(response.text || "{}"));
+    const parsed = JSON.parse(response.text || "{}");
+    const saved = await createCampusEvent({
+      title: parsed.title,
+      club: parsed.club,
+      category: parsed.category || "Tech",
+      date: parsed.date,
+      startTime: parsed.startTime,
+      endTime: parsed.endTime || parsed.startTime,
+      venue: parsed.venue,
+      regLink: parsed.regLink || "",
+    });
+
+    return NextResponse.json(saved);
   } catch (error) {
     console.error("Parse error:", error);
     return NextResponse.json({ error: "Failed to parse event" }, { status: 500 });
