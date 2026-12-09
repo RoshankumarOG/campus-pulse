@@ -1,16 +1,29 @@
 "use client";
 
-import { useState } from "react";
-import { Calendar, AlertTriangle, Upload, Sparkles, MapPin, Clock, ExternalLink, BookOpen, Plus, Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import {
+  Calendar,
+  AlertTriangle,
+  Upload,
+  Sparkles,
+  MapPin,
+  Clock,
+  ExternalLink,
+  BookOpen,
+  Plus,
+  Trash2,
+  Rss,
+  Check,
+} from "lucide-react";
 
 type CampusEvent = {
   id: string;
   title: string;
   club: string;
   category: string;
-  date: string;      // YYYY-MM-DD
-  startTime: string; // HH:MM
-  endTime: string;   // HH:MM
+  date: string;
+  startTime: string;
+  endTime: string;
   venue: string;
   regLink?: string;
 };
@@ -18,9 +31,9 @@ type CampusEvent = {
 type ClassSlot = {
   id: string;
   name: string;
-  day: string;       // Mon, Tue, Wed, Thu, Fri, Sat, Sun
-  startTime: string; // HH:MM
-  endTime: string;   // HH:MM
+  day: string;
+  startTime: string;
+  endTime: string;
 };
 
 const INITIAL_EVENTS: CampusEvent[] = [
@@ -104,10 +117,39 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [showTimetable, setShowTimetable] = useState(false);
-  const [newClass, setNewClass] = useState({ name: "", day: "Mon", startTime: "10:00", endTime: "11:00" });
+  const [copiedFeed, setCopiedFeed] = useState(false);
+  const [newClass, setNewClass] = useState({
+    name: "",
+    day: "Mon",
+    startTime: "10:00",
+    endTime: "11:00",
+  });
+
+  // Handle incoming WhatsApp / Web Share Target text
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const shared = [params.get("sharedTitle"), params.get("sharedText"), params.get("sharedUrl")]
+      .filter(Boolean)
+      .join("\n");
+    if (shared) {
+      setWhatsappText(shared);
+    }
+  }, []);
 
   const categories = ["All", "Tech", "Design", "Business", "Cultural"];
   const filtered = filter === "All" ? events : events.filter((e) => e.category === filter);
+
+  async function handleCopyAutoSync() {
+    const query = filter !== "All" ? `?category=${encodeURIComponent(filter)}` : "";
+    const feedUrl = `${window.location.origin}/api/calendar.ics${query}`;
+    try {
+      await navigator.clipboard.writeText(feedUrl);
+      setCopiedFeed(true);
+      setTimeout(() => setCopiedFeed(false), 3000);
+    } catch {
+      window.open(feedUrl, "_blank");
+    }
+  }
 
   async function handleParse(imageBase64?: string, mimeType?: string) {
     setLoading(true);
@@ -150,30 +192,56 @@ export default function Home() {
 
   return (
     <main className="min-h-screen bg-slate-950 text-slate-100 p-4 md:p-8 max-w-3xl mx-auto">
-      <header className="flex items-center justify-between gap-4 mb-6">
+      <header className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">CampusPulse</h1>
           <p className="text-slate-400 text-sm">All club events, zero clashes.</p>
         </div>
-        <button
-          onClick={() => setShowTimetable((v) => !v)}
-          className="bg-slate-800 hover:bg-slate-700 px-3 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-1.5"
-        >
-          <BookOpen className="w-4 h-4 text-indigo-400" />
-          My Classes ({classes.length})
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={handleCopyAutoSync}
+            className="bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/30 text-indigo-300 px-3 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-1.5"
+            title="Copy subscribable .ics URL for automatic Google/Apple Calendar sync"
+          >
+            {copiedFeed ? <Check className="w-4 h-4 text-emerald-400" /> : <Rss className="w-4 h-4" />}
+            {copiedFeed ? "Copied .ics URL!" : "Auto-Sync Cal"}
+          </button>
+          <button
+            onClick={() => setShowTimetable((v) => !v)}
+            className="bg-slate-800 hover:bg-slate-700 px-3 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-1.5"
+          >
+            <BookOpen className="w-4 h-4 text-indigo-400" />
+            My Classes ({classes.length})
+          </button>
+        </div>
       </header>
+
+      {copiedFeed && (
+        <div className="mb-4 bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs rounded-xl p-3">
+          <strong>Auto-Sync Feed Copied!</strong> In Google Calendar, go to{" "}
+          <strong>Other calendars (+) → From URL</strong> and paste it to receive all future{" "}
+          <strong>{filter}</strong> club events automatically.
+        </div>
+      )}
 
       {showTimetable && (
         <section className="bg-slate-900 border border-slate-800 rounded-xl p-4 mb-6 space-y-3">
-          <h2 className="text-sm font-semibold text-indigo-400">My Weekly Class Timetable (for Clash Detection)</h2>
+          <h2 className="text-sm font-semibold text-indigo-400">
+            My Weekly Class Timetable (for Clash Detection)
+          </h2>
           <div className="space-y-2">
             {classes.map((c) => (
-              <div key={c.id} className="flex items-center justify-between bg-slate-950 px-3 py-2 rounded-lg text-xs">
+              <div
+                key={c.id}
+                className="flex items-center justify-between bg-slate-950 px-3 py-2 rounded-lg text-xs"
+              >
                 <span>
                   <strong>{c.name}</strong> — {c.day} {c.startTime}–{c.endTime}
                 </span>
-                <button onClick={() => setClasses((prev) => prev.filter((x) => x.id !== c.id))} className="text-slate-400 hover:text-rose-400">
+                <button
+                  onClick={() => setClasses((prev) => prev.filter((x) => x.id !== c.id))}
+                  className="text-slate-400 hover:text-rose-400"
+                >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -192,7 +260,9 @@ export default function Home() {
               className="bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-xs"
             >
               {DAYS.map((d) => (
-                <option key={d} value={d}>{d}</option>
+                <option key={d} value={d}>
+                  {d}
+                </option>
               ))}
             </select>
             <input
@@ -225,7 +295,7 @@ export default function Home() {
         <textarea
           value={whatsappText}
           onChange={(e) => setWhatsappText(e.target.value)}
-          placeholder="Paste a WhatsApp forward or upload a club poster screenshot..."
+          placeholder="Paste a WhatsApp forward, share directly to this PWA, or upload a club poster screenshot..."
           className="w-full bg-slate-950 border border-slate-800 rounded-lg p-3 text-sm focus:outline-none focus:border-indigo-500"
           rows={3}
         />
@@ -264,7 +334,10 @@ export default function Home() {
       <div className="space-y-4">
         {filtered.map((ev) => {
           const clubClashes = events.filter(
-            (other) => other.id !== ev.id && other.date === ev.date && timesOverlap(ev.startTime, ev.endTime, other.startTime, other.endTime)
+            (other) =>
+              other.id !== ev.id &&
+              other.date === ev.date &&
+              timesOverlap(ev.startTime, ev.endTime, other.startTime, other.endTime)
           );
           const evDay = getDayName(ev.date);
           const classClashes = classes.filter(
@@ -272,7 +345,11 @@ export default function Home() {
           );
 
           return (
-            <article key={ev.id} className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+            <article
+              key={ev.id}
+              data-cursor="interactive"
+              className="bg-slate-900 border border-slate-800 hover:border-slate-700 transition rounded-xl p-4"
+            >
               <div className="flex justify-between items-start gap-2">
                 <div>
                   <span className="text-xs font-semibold text-indigo-400">
@@ -315,7 +392,8 @@ export default function Home() {
                 <div className="mt-3 bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs rounded-lg p-2.5 flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
                   <span>
-                    Club Clash: <strong>{clubClashes.map((c) => `${c.title} (${c.club})`).join(", ")}</strong>
+                    Club Clash:{" "}
+                    <strong>{clubClashes.map((c) => `${c.title} (${c.club})`).join(", ")}</strong>
                   </span>
                 </div>
               )}
@@ -324,7 +402,10 @@ export default function Home() {
                 <div className="mt-2 bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs rounded-lg p-2.5 flex items-center gap-2">
                   <BookOpen className="w-4 h-4 shrink-0" />
                   <span>
-                    Clashes with your class: <strong>{classClashes.map((c) => `${c.name} (${c.startTime}–${c.endTime})`).join(", ")}</strong>
+                    Clashes with your class:{" "}
+                    <strong>
+                      {classClashes.map((c) => `${c.name} (${c.startTime}–${c.endTime})`).join(", ")}
+                    </strong>
                   </span>
                 </div>
               )}
